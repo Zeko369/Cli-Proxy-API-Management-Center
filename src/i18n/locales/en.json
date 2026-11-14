@@ -1487,6 +1487,7 @@
         "name_label": "Name / description (optional)",
         "name_placeholder": "For example: Alice's laptop",
         "name_hint": "Saved immediately in this browser only, separately for each server. Not included in server configuration. Clear this field to remove the name.",
+        "name_hint_shared": "Shared with CPA Key Billing across browsers. Clear this field to remove the name.",
         "name_save_error": "Could not save the name in browser storage. Check your browser storage settings.",
         "input_hint": "Changes take effect after saving the configuration. Upstream provider keys are managed separately.",
         "error_empty": "Please enter an API key",

@@ -168,7 +168,8 @@ export function LoginPage() {
         rememberPassword,
       });
       showNotification(t('common.connected_status'), 'success');
-      navigate('/', { replace: true });
+      const redirect = (location.state as RedirectState | null)?.from?.pathname || '/';
+      navigate(redirect, { replace: true });
     } catch (err: unknown) {
       const message = getLocalizedErrorMessage(err, t);
       setError(message);
@@ -180,6 +181,7 @@ export function LoginPage() {
     apiBase,
     detectedBase,
     login,
+    location.state,
     managementKey,
     navigate,
     rememberPassword,

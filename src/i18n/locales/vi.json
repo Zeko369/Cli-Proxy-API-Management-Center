@@ -1290,6 +1290,7 @@
         "name_label": "Tên / mô tả (tùy chọn)",
         "name_placeholder": "Ví dụ: Laptop của Alice",
         "name_hint": "Được lưu ngay trong trình duyệt này, riêng cho từng máy chủ. Không bao gồm trong cấu hình máy chủ. Xóa trường này để xóa tên.",
+        "name_hint_shared": "Chia sẻ với CPA Key Billing trên các trình duyệt. Xóa trường này để bỏ tên.",
         "name_save_error": "Không thể lưu tên vào bộ lưu trữ trình duyệt. Vui lòng kiểm tra cài đặt lưu trữ của trình duyệt."
       },
       "payload_rules": {

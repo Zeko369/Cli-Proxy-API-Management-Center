@@ -1,4 +1,4 @@
-import { memo, useId, useMemo, useState } from 'react';
+import { memo, useEffect, useId, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
@@ -11,6 +11,8 @@ import { maskApiKey } from '@/utils/format';
 import { isValidApiKeyCharset } from '@/utils/validation';
 import { ApiKeyStrengthMeter } from './ApiKeyStrengthMeter';
 import styles from './Blocks.module.scss';
+import { billingKeyLabelsClient, billingKeyScope } from '@/services/api/billingKeyLabels';
+import { getErrorMessage } from '@/utils/helpers';
 
 interface ApiKeysCardEditorProps {
   value: string;
@@ -31,8 +33,27 @@ function ScopedApiKeysCardEditor({
 }: ApiKeysCardEditorProps & { apiBase: string }) {
   const [names, setNames] = useState(() => readApiKeyNames(apiBase));
   const [nameValue, setNameValue] = useState('');
+  const managementKey = useAuthStore((state) => state.managementKey);
+  const [billingLabels, setBillingLabels] = useState<Record<string, string> | null>();
+  const [savingName, setSavingName] = useState(false);
+  const [labelsLoadError, setLabelsLoadError] = useState('');
   const { t } = useTranslation();
   const showNotification = useNotificationStore((state) => state.showNotification);
+  useEffect(() => {
+    if (!managementKey) return;
+    let active = true;
+    void billingKeyLabelsClient(apiBase)
+      .list()
+      .then((labels) => {
+        if (active) setBillingLabels(labels);
+      })
+      .catch((error: unknown) => {
+        if (active) setLabelsLoadError(getErrorMessage(error));
+      });
+    return () => {
+      active = false;
+    };
+  }, [apiBase, managementKey]);
   const apiKeys = useMemo(
     () =>
       value
@@ -77,7 +98,11 @@ function ScopedApiKeysCardEditor({
     const editingIndex = renderApiKeyIds.findIndex((id) => id === apiKeyId);
     const latestNames = readApiKeyNames(apiBase);
     setNames(latestNames);
-    setNameValue(latestNames[nameFingerprints[editingIndex]] ?? '');
+    setNameValue(
+      billingLabels != null
+        ? (billingLabels[billingKeyScope(apiKeys[editingIndex])] ?? '')
+        : (latestNames[nameFingerprints[editingIndex]] ?? '')
+    );
     setEditingApiKeyId(apiKeyId);
     setInputValue(apiKeys[editingIndex] ?? '');
     setFormError('');
@@ -102,7 +127,7 @@ function ScopedApiKeysCardEditor({
     updateApiKeys(apiKeys.filter((_, i) => i !== index));
   };
 
-  const handleSave = () => {
+  const handleSave = async () => {
     const trimmed = inputValue.trim();
     if (!trimmed) {
       setFormError(t('config_management.visual.api_keys.error_empty'));
@@ -120,9 +145,19 @@ function ScopedApiKeysCardEditor({
       editingApiKeyId === null
         ? [...apiKeys, trimmed]
         : apiKeys.map((key, idx) => (idx === editingIndex ? trimmed : key));
-    if (!saveApiKeyName(apiBase, trimmed, nameValue)) {
+    setSavingName(true);
+    try {
+      if (billingLabels != null) {
+        await billingKeyLabelsClient(apiBase).save(trimmed, nameValue);
+        setBillingLabels((labels) => ({ ...labels, [billingKeyScope(trimmed)]: nameValue.trim() }));
+      } else if (!saveApiKeyName(apiBase, trimmed, nameValue)) {
+        throw new Error('Unable to save key name');
+      }
+    } catch {
       setFormError(t('config_management.visual.api_keys.name_save_error'));
       return;
+    } finally {
+      setSavingName(false);
     }
     setNames(readApiKeyNames(apiBase));
     // Retain old fingerprints: configuration edits can still be discarded or fail to save.
@@ -148,6 +183,11 @@ function ScopedApiKeysCardEditor({
 
   return (
     <div className={styles.apiKeys}>
+      {labelsLoadError && (
+        <div className="error-box" role="alert">
+          {labelsLoadError}
+        </div>
+      )}
       <div className={styles.apiKeysHeader}>
         <div className={styles.apiKeysCopy}>
           <span className={styles.apiKeysTitle}>
@@ -169,7 +209,9 @@ function ScopedApiKeysCardEditor({
               <span className={styles.apiKeyIndex}>#{index + 1}</span>
               <span className={styles.apiKeyMeta}>
                 <span className={styles.apiKeyName}>
-                  {names[nameFingerprints[index]] ??
+                  {(billingLabels != null
+                    ? billingLabels[billingKeyScope(key)] || undefined
+                    : names[nameFingerprints[index]]) ??
                     t('config_management.visual.api_keys.input_label')}
                 </span>
                 <span className={styles.apiKeyValue}>{maskApiKey(String(key || ''))}</span>
@@ -216,10 +258,13 @@ function ScopedApiKeysCardEditor({
         }
         footer={
           <>
-            <Button variant="secondary" onClick={closeModal} disabled={disabled}>
+            <Button variant="secondary" onClick={closeModal} disabled={disabled || savingName}>
               {t('config_management.visual.common.cancel')}
             </Button>
-            <Button onClick={handleSave} disabled={disabled}>
+            <Button
+              onClick={handleSave}
+              disabled={disabled || savingName || billingLabels === undefined}
+            >
               {editingApiKeyId !== null
                 ? t('config_management.visual.common.update')
                 : t('config_management.visual.common.add')}
@@ -239,7 +284,11 @@ function ScopedApiKeysCardEditor({
             disabled={disabled}
           />
           <div id={nameHintId} className="hint">
-            {t('config_management.visual.api_keys.name_hint')}
+            {t(
+              billingLabels != null
+                ? 'config_management.visual.api_keys.name_hint_shared'
+                : 'config_management.visual.api_keys.name_hint'
+            )}
           </div>
         </div>
         <div className="form-group">

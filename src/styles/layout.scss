@@ -823,7 +823,8 @@
   &.main-content-plugin-resource {
     flex: 1 1 auto;
     min-height: 0;
-    padding: 0;
+    // Keep embedded plugin controls below the fixed management toolbar.
+    padding: var(--header-height) 0 0;
     gap: 0;
     overflow: hidden;
     background: var(--bg-secondary);
@@ -1004,7 +1005,7 @@
 
     &.main-content-plugin-resource {
       min-height: 0;
-      padding: 0;
+      padding: var(--header-height) 0 0;
       overflow: hidden;
     }
 

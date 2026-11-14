@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { EmptyState } from '@/components/ui/EmptyState';
@@ -13,6 +13,11 @@ import {
   resolvePluginAssetURL,
 } from './pluginResources';
 import styles from './PluginResourcePage.module.scss';
+import {
+  acceptsPluginSessionRequest,
+  pluginSessionResourceURL,
+  PLUGIN_SESSION_RESPONSE,
+} from './pluginSession';
 
 const hasStatus = (error: unknown, status: number) => isRecord(error) && error.status === status;
 
@@ -30,6 +35,7 @@ const parseMenuIndex = (value = '') => {
 };
 
 export function PluginResourcePage() {
+  const frameRef = useRef<HTMLIFrameElement>(null);
   const { t } = useTranslation();
   const params = useParams<{ pluginId: string; menuIndex: string }>();
   const connectionStatus = useAuthStore((state) => state.connectionStatus);
@@ -85,7 +91,58 @@ export function PluginResourcePage() {
     return entries.find((entry) => entry.pluginID === pluginID && entry.menuIndex === menuIndex);
   }, [data?.plugins, menuIndex, pluginID]);
 
-  const iframeSrc = resource ? resolvePluginAssetURL(resource.menu.path, apiBase) : '';
+  const iframeSrc = pluginSessionResourceURL(
+    resource ? resolvePluginAssetURL(resource.menu.path, apiBase) : '',
+    window.location.origin
+  );
+
+  const sendSession = useCallback(() => {
+    const frame = frameRef.current?.contentWindow;
+    if (!frame || !iframeSrc || !apiBase) return;
+    const session = useAuthStore.getState();
+    const origin = new URL(iframeSrc).origin;
+    // Only backend-hosted resources receive credentials, never external menu URLs.
+    if (origin !== new URL(apiBase).origin) return;
+    frame.postMessage(
+      {
+        type: PLUGIN_SESSION_RESPONSE,
+        pluginId: pluginID,
+        apiBase,
+        managementKey:
+          session.isAuthenticated && session.apiBase === apiBase ? session.managementKey : '',
+      },
+      origin
+    );
+  }, [apiBase, iframeSrc, pluginID]);
+
+  useEffect(() => {
+    const onMessage = (event: MessageEvent) => {
+      if (
+        acceptsPluginSessionRequest(
+          event,
+          frameRef.current?.contentWindow ?? null,
+          iframeSrc,
+          useAuthStore.getState().apiBase,
+          pluginID
+        )
+      )
+        sendSession();
+    };
+    window.addEventListener('message', onMessage);
+    const unsubscribe = useAuthStore.subscribe((next, previous) => {
+      if (
+        next.managementKey !== previous.managementKey ||
+        next.isAuthenticated !== previous.isAuthenticated ||
+        next.apiBase !== previous.apiBase
+      ) {
+        sendSession();
+      }
+    });
+    return () => {
+      window.removeEventListener('message', onMessage);
+      unsubscribe();
+    };
+  }, [iframeSrc, pluginID, sendSession]);
 
   return (
     <div className={styles.page}>
@@ -113,6 +170,8 @@ export function PluginResourcePage() {
         </div>
       ) : (
         <iframe
+          ref={frameRef}
+          onLoad={sendSession}
           className={styles.frame}
           src={iframeSrc}
           title={resource.label}
