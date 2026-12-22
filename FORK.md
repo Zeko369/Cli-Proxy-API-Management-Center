@@ -1,7 +1,7 @@
 # CPA management integration
 
-This fork is based on the deployed v1.26.7 UI. Build with
-`VERSION=1.26.7-cpa.1 bun run build`; the single output is `dist/index.html`.
+This fork integrates the upstream v1.29.9 UI. Build with Bun 1.4.3 using
+`VERSION=1.29.9-cpa.1 bun run build`. The single output is `dist/index.html`.
 
 Client key names come from CPA Key Billing's management extension when installed.
 The UI identifies keys using the host caller-scope SHA-256 digest, not list order or
@@ -18,8 +18,8 @@ credential is put in the URL. External menu URLs never receive the credential.
 The shell also propagates credential changes and logout. This is a trusted plugin
 interface, not an authentication bypass: API requests still require bearer auth.
 
-The reset-manager v0.2.1 companion consumes that session and sends direct bookmarks
-through management login. Manual login now preserves the requested route. Plugin
+The reset-manager companion consumes that session and sends direct bookmarks
+through management login. Upstream login now preserves the route and query. Plugin
 frames sit below the global toolbar, preventing their controls from overlapping
 Logout. Backend plugin paths are preserved exactly; native application endpoints
 continue to use the v8 Management API.
