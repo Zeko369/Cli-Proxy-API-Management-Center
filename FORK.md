@@ -28,3 +28,11 @@ Validation: `bun run verify`, plus desktop and 390px browser checks for shared k
 labels, rename persistence, session handoff, rejection of foreign messages,
 logout, direct bookmarks, refresh and layout. No real reset or production key
 mutation is needed for these checks.
+
+## Native key routing
+
+The Config Panel edits `routing.key-credentials.allow` on servers with the native
+key policy enabled. Account choices come from the billing credential directory.
+The editor stages changes alongside client keys in the existing configuration
+draft. Save the configuration to activate them. An unassigned key cannot use any
+account. Renaming a key still updates the shared billing label immediately.

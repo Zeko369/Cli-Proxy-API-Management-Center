@@ -208,6 +208,7 @@ export type VisualConfigValues = {
   authDir: string;
   /** Client authentication keys at access.api-keys (never the upstream api-keys map). */
   apiKeysText: string;
+  keyCredentials: Record<string, string[]> | null;
   pluginsEnabled: boolean;
   pluginStoreSources: string[];
   pluginStoreAuth: PluginStoreAuthRule[];
@@ -327,6 +328,7 @@ export const DEFAULT_VISUAL_VALUES: VisualConfigValues = {
   rmPanelRepo: '',
   authDir: '',
   apiKeysText: '',
+  keyCredentials: null,
   pluginsEnabled: false,
   pluginStoreSources: [],
   pluginStoreAuth: [],

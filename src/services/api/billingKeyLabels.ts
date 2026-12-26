@@ -27,6 +27,24 @@ export function billingKeyLabelsClient(apiBase: string) {
         throw error;
       }
     },
+    async credentials(): Promise<Record<string, string>> {
+      const data = await client.get<unknown>(`${base}/credentials`);
+      if (!isRecord(data) || !Array.isArray(data.credentials))
+        throw new Error('Invalid credential directory');
+      const labels: Record<string, string> = {};
+      for (const entry of data.credentials) {
+        if (
+          !isRecord(entry) ||
+          typeof entry.ref !== 'string' ||
+          !/^sha256:[0-9a-f]{64}$/.test(entry.ref)
+        )
+          continue;
+        labels[entry.ref] = [entry.provider, entry.display_name || entry.ref.slice(7, 15)].join(
+          ' · '
+        );
+      }
+      return labels;
+    },
     async save(key: string, label: string): Promise<void> {
       await client.post(`${base}/keys/label`, { scope: billingKeyScope(key), label: label.trim() });
     },

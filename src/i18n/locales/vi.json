@@ -1325,6 +1325,10 @@
         "name_label": "Tên / mô tả",
         "name_placeholder": "Ví dụ: Laptop của Alice",
         "name_hint": "Được lưu ngay trong trình duyệt này, riêng cho từng máy chủ. Không bao gồm trong cấu hình máy chủ. Xóa trường này để xóa tên.",
+        "accounts": "Tài khoản được phép",
+        "blocked": "Chưa gán tài khoản",
+        "routing_hint": "Chỉ dùng tài khoản đã chọn. Bỏ chọn tất cả để chặn truy cập. Lưu cấu hình để áp dụng.",
+        "duplicate": "Khóa này đã tồn tại.",
         "name_hint_shared": "Chia sẻ với CPA Key Billing trên các trình duyệt. Xóa trường này để bỏ tên.",
         "name_save_error_shared": "Không thể lưu tên khóa trong CPA Key Billing.",
         "name_save_error": "Không thể lưu tên vào bộ lưu trữ trình duyệt. Vui lòng kiểm tra cài đặt lưu trữ của trình duyệt."

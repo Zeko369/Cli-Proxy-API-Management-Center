@@ -19,7 +19,8 @@ import { getErrorMessage } from '@/utils/helpers';
 interface ApiKeysCardEditorProps {
   value: string;
   disabled?: boolean;
-  onChange: (nextValue: string) => void;
+  routes: Record<string, string[]> | null;
+  onChange: (nextValue: string, routes: Record<string, string[]> | null) => void;
 }
 
 export const ApiKeysCardEditor = memo(function ApiKeysCardEditor(props: ApiKeysCardEditorProps) {
@@ -29,6 +30,7 @@ export const ApiKeysCardEditor = memo(function ApiKeysCardEditor(props: ApiKeysC
 
 function ScopedApiKeysCardEditor({
   value,
+  routes,
   disabled,
   onChange,
   apiBase,
@@ -37,8 +39,27 @@ function ScopedApiKeysCardEditor({
   const [nameValue, setNameValue] = useState('');
   const managementKey = useAuthStore((state) => state.managementKey);
   const [billingLabels, setBillingLabels] = useState<Record<string, string> | null>();
-  const [savingName, setSavingName] = useState(false);
   const [labelsLoadError, setLabelsLoadError] = useState('');
+  const [accounts, setAccounts] = useState<Record<string, string>>({});
+  const [selected, setSelected] = useState<string[]>([]);
+  const nativeRouting = routes != null;
+  useEffect(() => {
+    if (!managementKey || !nativeRouting) return;
+    let active = true;
+    void billingKeyLabelsClient(apiBase)
+      .credentials()
+      .then((labels) => {
+        if (active) setAccounts(labels);
+      })
+      .catch((err: unknown) => {
+        if (active) setLabelsLoadError(getErrorMessage(err));
+      });
+    return () => {
+      active = false;
+    };
+  }, [apiBase, managementKey, nativeRouting]);
+  const accountLabel = (id: string) => accounts[id] ?? id.slice(0, 15) + '…';
+  const [savingName, setSavingName] = useState(false);
   const { t } = useTranslation();
   const showNotification = useNotificationStore((state) => state.showNotification);
   useEffect(() => {
@@ -87,6 +108,7 @@ function ScopedApiKeysCardEditor({
   const [formError, setFormError] = useState('');
 
   const openAddModal = () => {
+    setSelected([]);
     setNameValue('');
     setEditingApiKeyId(null);
     setInputValue('');
@@ -103,6 +125,7 @@ function ScopedApiKeysCardEditor({
         ? (billingLabels[billingKeyScope(apiKeys[editingIndex])] ?? '')
         : (latestNames[nameFingerprints[editingIndex]] ?? '')
     );
+    setSelected(routes?.[billingKeyScope(apiKeys[editingIndex])] ?? []);
     setEditingApiKeyId(apiKeyId);
     setInputValue(apiKeys[editingIndex] ?? '');
     setFormError('');
@@ -116,15 +139,21 @@ function ScopedApiKeysCardEditor({
     setFormError('');
   };
 
-  const updateApiKeys = (nextKeys: string[]) => {
-    onChange(nextKeys.join('\n'));
+  const updateApiKeys = (nextKeys: string[], oldKey?: string, nextKey?: string) => {
+    const next = routes ? { ...routes } : null;
+    if (next && oldKey && !nextKeys.includes(oldKey)) delete next[billingKeyScope(oldKey)];
+    if (next && nextKey) next[billingKeyScope(nextKey)] = selected;
+    onChange(nextKeys.join('\n'), next);
   };
 
   const handleDelete = (apiKeyId: string) => {
     const index = renderApiKeyIds.findIndex((id) => id === apiKeyId);
     if (index < 0) return;
     setApiKeyIds(renderApiKeyIds.filter((id) => id !== apiKeyId));
-    updateApiKeys(apiKeys.filter((_, i) => i !== index));
+    updateApiKeys(
+      apiKeys.filter((_, i) => i !== index),
+      apiKeys[index]
+    );
   };
 
   const handleSave = async () => {
@@ -141,6 +170,10 @@ function ScopedApiKeysCardEditor({
     const editingIndex = editingApiKeyId
       ? renderApiKeyIds.findIndex((id) => id === editingApiKeyId)
       : -1;
+    if (nativeRouting && apiKeys.some((key, i) => i !== editingIndex && key === trimmed)) {
+      setFormError(t('config_management.visual.api_keys.duplicate'));
+      return;
+    }
     const nextKeys =
       editingApiKeyId === null
         ? [...apiKeys, trimmed]
@@ -170,7 +203,8 @@ function ScopedApiKeysCardEditor({
     if (editingApiKeyId === null) {
       setApiKeyIds([...renderApiKeyIds, makeClientId()]);
     }
-    if (nextKeys.join('\n') !== apiKeys.join('\n')) updateApiKeys(nextKeys);
+    if (nativeRouting || nextKeys.join('\n') !== apiKeys.join('\n'))
+      updateApiKeys(nextKeys, apiKeys[editingIndex], trimmed);
     closeModal();
   };
 
@@ -208,14 +242,22 @@ function ScopedApiKeysCardEditor({
           {apiKeys.map((key, index) => (
             <li key={renderApiKeyIds[index] ?? `${key}-${index}`} className={styles.apiKeyRow}>
               <span className={styles.apiKeyIndex}>#{index + 1}</span>
-              <span className={styles.apiKeyMeta}>
-                <span className={styles.apiKeyName}>
-                  {(billingLabels != null
-                    ? billingLabels[billingKeyScope(key)] || undefined
-                    : names[nameFingerprints[index]]) ??
-                    t('config_management.visual.api_keys.input_label')}
+              <span className={styles.keyDetails}>
+                <span className={styles.apiKeyMeta}>
+                  <span className={styles.apiKeyName}>
+                    {(billingLabels != null
+                      ? billingLabels[billingKeyScope(key)] || undefined
+                      : names[nameFingerprints[index]]) ??
+                      t('config_management.visual.api_keys.input_label')}
+                  </span>
+                  <span className={styles.apiKeyValue}>{maskApiKey(String(key || ''))}</span>
                 </span>
-                <span className={styles.apiKeyValue}>{maskApiKey(String(key || ''))}</span>
+                {routes && (
+                  <span className={styles.routeSummary}>
+                    {routes[billingKeyScope(key)]?.map(accountLabel).join(' · ') ||
+                      t('config_management.visual.api_keys.blocked')}
+                  </span>
+                )}
               </span>
               <span className={styles.apiKeyActions}>
                 <Button
@@ -315,6 +357,26 @@ function ScopedApiKeysCardEditor({
             </Button>
           </div>
           <ApiKeyStrengthMeter value={inputValue} />
+          {nativeRouting && (
+            <fieldset className={styles.accountRoutes} disabled={disabled || savingName}>
+              <legend>{t('config_management.visual.api_keys.accounts')}</legend>
+              {Array.from(new Set([...Object.keys(accounts), ...selected])).map((id) => (
+                <label key={id}>
+                  <input
+                    type="checkbox"
+                    checked={selected.includes(id)}
+                    onChange={(event) =>
+                      setSelected(
+                        event.target.checked ? [...selected, id] : selected.filter((x) => x !== id)
+                      )
+                    }
+                  />
+                  {accountLabel(id)}
+                </label>
+              ))}
+              <small>{t('config_management.visual.api_keys.routing_hint')}</small>
+            </fieldset>
+          )}
           {formError && (
             <div id={apiKeyErrorId} className="error-box">
               {formError}

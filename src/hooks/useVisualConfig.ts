@@ -105,6 +105,21 @@ function areSensitiveReplacementsEqual(
   );
 }
 
+function readKeyCredentials(raw: unknown): Record<string, string[]> | null {
+  const policy = asRecord(raw);
+  if (!policy) return null;
+  const result: Record<string, string[]> = {};
+  for (const [scope, refs] of Object.entries(asRecord(policy.allow) ?? {})) {
+    if (
+      /^[0-9a-f]{64}$/.test(scope) &&
+      Array.isArray(refs) &&
+      refs.every((x) => typeof x === 'string')
+    )
+      result[scope] = refs;
+  }
+  return result;
+}
+
 function parseApiKeysText(raw: unknown): string {
   if (!Array.isArray(raw)) return '';
 
@@ -1688,6 +1703,12 @@ function getNextDirtyFields(
       updateDirty(field, areSensitiveReplacementsEqual(nextValues[field], baselineValues[field]));
     }
   }
+  if (Object.prototype.hasOwnProperty.call(patch, 'keyCredentials')) {
+    updateDirty(
+      'keyCredentials',
+      JSON.stringify(nextValues.keyCredentials) === JSON.stringify(baselineValues.keyCredentials)
+    );
+  }
   if (Object.prototype.hasOwnProperty.call(patch, 'pluginStoreSources')) {
     updateDirty(
       'pluginStoreSources',
@@ -1899,6 +1920,7 @@ function parseVisualValuesFromYaml(yamlContent: string): VisualConfigValues {
         : '',
 
     authDir: typeof v8Oauth?.['auth-dir'] === 'string' ? v8Oauth?.['auth-dir'] : '',
+    keyCredentials: readKeyCredentials(v8Routing?.['key-credentials']),
     apiKeysText: parseApiKeysText(asRecord(parsed.access)?.['api-keys']),
     pluginsEnabled: readConfigBoolean(plugins?.enabled, false),
     pluginStoreSources: parseStringList(plugins?.['store-sources']),
@@ -2229,6 +2251,10 @@ export function useVisualConfig() {
         }
 
         if (dirtyFields.has('authDir')) setStringInDoc(doc, ['oauth', 'auth-dir'], values.authDir);
+        if (dirtyFields.has('keyCredentials') && values.keyCredentials !== null) {
+          ensureMapInDoc(doc, ['routing', 'key-credentials']);
+          doc.setIn(['routing', 'key-credentials', 'allow'], values.keyCredentials);
+        }
         if (dirtyFields.has('apiKeysText')) {
           const apiKeys = values.apiKeysText
             .split('\n')

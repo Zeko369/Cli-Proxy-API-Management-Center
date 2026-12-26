@@ -103,7 +103,8 @@ export function ApiKeysField({ values, disabled, onChange }: SharedFieldProps) {
         <ApiKeysCardEditor
           value={values.apiKeysText}
           disabled={disabled}
-          onChange={(apiKeysText) => onChange({ apiKeysText })}
+          routes={values.keyCredentials}
+          onChange={(apiKeysText, keyCredentials) => onChange({ apiKeysText, keyCredentials })}
         />
       </SettingCell>
     </SettingList>
